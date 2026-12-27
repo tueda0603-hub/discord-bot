@@ -154,4 +154,7 @@ process.on('uncaughtException', (error) => {
 });
 
 // Login to Discord
-client.login(process.env.DISCORD_TOKEN);
+client.login(process.env.DISCORD_TOKEN).catch((error) => {
+  console.error('Login failed:', error);
+  process.exit(1);
+});
