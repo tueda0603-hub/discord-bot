@@ -1,6 +1,7 @@
 import { Client, GatewayIntentBits } from 'discord.js';
 import cron from 'node-cron';
 import dotenv from 'dotenv';
+import { DECISION_ENV_VARS, decisionCommand, handleDecisionCommand } from './decisions.js';
 
 // Load environment variables
 dotenv.config();
@@ -22,6 +23,10 @@ const client = new Client({
     GatewayIntentBits.MessageContent
   ],
 });
+
+// The /記録 command is optional: without its settings the bot only sends reminders
+const missingDecisionVars = DECISION_ENV_VARS.filter((name) => !process.env[name]);
+const decisionsEnabled = missingDecisionVars.length === 0;
 
 // Global variable to store image URLs
 let imageUrls = [];
@@ -140,6 +145,26 @@ client.once('ready', async () => {
   console.log('Scheduled tasks set:');
   console.log('- Daily image list update at 8:00 AM JST');
   console.log('- Message sending at 8:45 AM JST on weekdays');
+
+  if (!decisionsEnabled) {
+    console.warn(`/記録 is disabled. Missing: ${missingDecisionVars.join(', ')}`);
+    return;
+  }
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      await guild.commands.create(decisionCommand);
+      console.log(`/記録 registered in ${guild.name}`);
+    } catch (error) {
+      console.error(`Error registering /記録 in ${guild.name}:`, error);
+    }
+  }
+});
+
+client.on('interactionCreate', async (interaction) => {
+  if (!decisionsEnabled || !interaction.isChatInputCommand()) return;
+  if (interaction.commandName === decisionCommand.name) {
+    await handleDecisionCommand(interaction);
+  }
 });
 
 // Error handling
@@ -160,4 +185,7 @@ process.on('uncaughtException', (error) => {
 });
 
 // Login to Discord
-client.login(process.env.DISCORD_TOKEN);
+client.login(process.env.DISCORD_TOKEN).catch((error) => {
+  console.error('Login failed:', error);
+  process.exit(1);
+});
